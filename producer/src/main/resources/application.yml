@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: aml-producer
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      # Ensure all in-sync replicas acknowledge before considering a send successful.
+      # In a single-broker dev setup this is effectively the same as acks=1,
+      # but the intent is explicit for production parity.
+      acks: all
+      retries: 3
+      properties:
+        enable.idempotence: true
+
+aml:
+  kafka:
+    topic:
+      transactions: transactions
+
+  simulation:
+    # How often to emit a single organic transaction (milliseconds)
+    interval-ms: 2000
+    # How often to inject a full AML pattern sequence (milliseconds)
+    pattern-interval-ms: 90000
+    # Delay before the first pattern injection, giving Flink time to
+    # connect and begin consuming before patterns arrive
+    pattern-initial-delay-ms: 20000
+
+logging:
+  level:
+    com.aml: INFO
+    org.apache.kafka: WARN

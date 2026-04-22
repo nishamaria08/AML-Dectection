@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AML Detection — Live Monitor</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0d1117;
+      --surface:   #161b22;
+      --surface2:  #21262d;
+      --border:    #30363d;
+      --text:      #e6edf3;
+      --muted:     #8b949e;
+      --circular:  #f97316;
+      --fanout:    #a855f7;
+      --chain:     #3b82f6;
+      --green:     #22c55e;
+      --red:       #ef4444;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .header-left { display: flex; align-items: center; gap: 12px; }
+
+    .logo {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse 2s ease-in-out infinite;
+    }
+    .logo.offline { background: var(--red); box-shadow: 0 0 8px var(--red); animation: none; }
+
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+    h1 { font-size: 15px; font-weight: 600; letter-spacing: 0.02em; }
+
+    .status-text { font-size: 12px; color: var(--muted); }
+
+    /* ── Stats bar ── */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1px;
+      background: var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .stat {
+      background: var(--surface);
+      padding: 14px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-value {
+      font-size: 28px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+
+    .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+
+    .stat-value.circular { color: var(--circular); }
+    .stat-value.fanout   { color: var(--fanout); }
+    .stat-value.chain    { color: var(--chain); }
+
+    /* ── Main layout ── */
+    main {
+      display: grid;
+      grid-template-columns: 1fr 420px;
+      gap: 0;
+      height: calc(100vh - 117px);
+    }
+
+    /* ── Alert panel (right) ── */
+    .alerts-panel {
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 12px 16px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+
+    .alerts-list {
+      overflow-y: auto;
+      flex: 1;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .alert-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      animation: slideIn 0.3s ease;
+      border-left-width: 3px;
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(12px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    .alert-card.CIRCULAR_FLOW  { border-left-color: var(--circular); }
+    .alert-card.FAN_OUT_FAN_IN { border-left-color: var(--fanout); }
+    .alert-card.RAPID_CHAIN    { border-left-color: var(--chain); }
+
+    .alert-type {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .alert-type.CIRCULAR_FLOW  { color: var(--circular); }
+    .alert-type.FAN_OUT_FAN_IN { color: var(--fanout); }
+    .alert-type.RAPID_CHAIN    { color: var(--chain); }
+
+    .alert-accounts {
+      font-size: 12px;
+      color: var(--muted);
+      font-family: "SFMono-Regular", Consolas, monospace;
+      margin-bottom: 8px;
+      word-break: break-all;
+    }
+
+    .alert-explanation {
+      font-size: 13px;
+      color: var(--text);
+      line-height: 1.6;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .alert-explanation.pending {
+      color: var(--muted);
+      font-style: italic;
+    }
+
+    .alert-time {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
+    /* ── Transaction feed (left) ── */
+    .tx-panel {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .tx-list {
+      overflow-y: auto;
+      flex: 1;
+      font-family: "SFMono-Regular", Consolas, monospace;
+      font-size: 12px;
+    }
+
+    .tx-row {
+      display: grid;
+      grid-template-columns: 90px 1fr 20px 1fr 90px 70px;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 16px;
+      border-bottom: 1px solid var(--border);
+      animation: fadeIn 0.2s ease;
+    }
+
+    @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+
+    .tx-row:hover { background: var(--surface2); }
+
+    .tx-row.pattern { background: color-mix(in srgb, var(--surface2) 85%, #f9731620); }
+
+    .tx-time    { color: var(--muted); }
+    .tx-src     { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tx-arrow   { color: var(--muted); text-align: center; }
+    .tx-dst     { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tx-amount  { text-align: right; color: var(--green); white-space: nowrap; }
+    .tx-tag     { text-align: right; }
+
+    .tag-badge {
+      display: inline-block;
+      font-size: 9px;
+      font-weight: 700;
+      padding: 2px 5px;
+      border-radius: 3px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .tag-badge.CIRCULAR_FLOW  { background: #f9731620; color: var(--circular); }
+    .tag-badge.FAN_OUT_FAN_IN { background: #a855f720; color: var(--fanout); }
+    .tag-badge.RAPID_CHAIN    { background: #3b82f620; color: var(--chain); }
+
+    .tx-header {
+      display: grid;
+      grid-template-columns: 90px 1fr 20px 1fr 90px 70px;
+      gap: 8px;
+      padding: 8px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    /* ── Empty state ── */
+    .empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      color: var(--muted);
+      gap: 8px;
+    }
+
+    .empty-icon { font-size: 32px; opacity: 0.3; }
+    .empty-text { font-size: 13px; }
+
+    /* scrollbar */
+    ::-webkit-scrollbar              { width: 6px; }
+    ::-webkit-scrollbar-track        { background: transparent; }
+    ::-webkit-scrollbar-thumb        { background: var(--border); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover  { background: var(--muted); }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <div class="logo" id="statusDot"></div>
+    <h1>AML Detection — Live Monitor</h1>
+  </div>
+  <span class="status-text" id="statusText">Connecting...</span>
+</header>
+
+<div class="stats">
+  <div class="stat">
+    <span class="stat-value" id="countTx">0</span>
+    <span class="stat-label">Transactions</span>
+  </div>
+  <div class="stat">
+    <span class="stat-value circular" id="countCircular">0</span>
+    <span class="stat-label">Circular Flow</span>
+  </div>
+  <div class="stat">
+    <span class="stat-value fanout" id="countFanOut">0</span>
+    <span class="stat-label">Fan-Out / Fan-In</span>
+  </div>
+  <div class="stat">
+    <span class="stat-value chain" id="countChain">0</span>
+    <span class="stat-label">Rapid Chain</span>
+  </div>
+</div>
+
+<main>
+  <!-- Transaction feed -->
+  <div class="tx-panel">
+    <div class="tx-header">
+      <span>Time</span>
+      <span>Source</span>
+      <span></span>
+      <span>Destination</span>
+      <span style="text-align:right">Amount</span>
+      <span style="text-align:right">Tag</span>
+    </div>
+    <div class="tx-list" id="txList">
+      <div class="empty" id="txEmpty">
+        <div class="empty-icon">⟳</div>
+        <div class="empty-text">Waiting for transactions...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alerts panel -->
+  <div class="alerts-panel">
+    <div class="panel-header">Alerts</div>
+    <div class="alerts-list" id="alertsList">
+      <div class="empty" id="alertsEmpty">
+        <div class="empty-icon">◎</div>
+        <div class="empty-text">No alerts yet</div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+  const MAX_TX_ROWS = 200;
+
+  let txCount       = 0;
+  let circularCount = 0;
+  let fanOutCount   = 0;
+  let chainCount    = 0;
+
+  // ── SSE connection ──────────────────────────────────────────────────────────
+  function connect() {
+    const es = new EventSource('/api/stream');
+
+    es.onopen = () => {
+      document.getElementById('statusDot').classList.remove('offline');
+      document.getElementById('statusText').textContent = 'Live';
+    };
+
+    es.onerror = () => {
+      document.getElementById('statusDot').classList.add('offline');
+      document.getElementById('statusText').textContent = 'Reconnecting...';
+    };
+
+    es.addEventListener('transaction', e => {
+      const tx = JSON.parse(e.data);
+      addTransaction(tx);
+    });
+
+    es.addEventListener('alert', e => {
+      const alert = JSON.parse(e.data);
+      addAlert(alert);
+    });
+  }
+
+  // ── Transaction feed ────────────────────────────────────────────────────────
+  function addTransaction(tx) {
+    txCount++;
+    document.getElementById('countTx').textContent = txCount.toLocaleString();
+
+    const empty = document.getElementById('txEmpty');
+    if (empty) empty.remove();
+
+    const list = document.getElementById('txList');
+    const time = new Date(tx.timestampMs);
+    const hms  = time.toTimeString().slice(0, 8);
+
+    const row = document.createElement('div');
+    row.className = 'tx-row' + (tx.patternTag ? ' pattern' : '');
+    row.innerHTML = `
+      <span class="tx-time">${hms}</span>
+      <span class="tx-src"  title="${tx.sourceAccount}">${tx.sourceAccount}</span>
+      <span class="tx-arrow">→</span>
+      <span class="tx-dst"  title="${tx.destinationAccount}">${tx.destinationAccount}</span>
+      <span class="tx-amount">${tx.currency} ${tx.amount.toFixed(2)}</span>
+      <span class="tx-tag">${tx.patternTag
+        ? `<span class="tag-badge ${tx.patternTag}">${shortTag(tx.patternTag)}</span>`
+        : ''}</span>
+    `;
+
+    list.prepend(row);
+
+    // Cap the list to avoid unbounded DOM growth
+    const rows = list.querySelectorAll('.tx-row');
+    if (rows.length > MAX_TX_ROWS) {
+      rows[rows.length - 1].remove();
+    }
+  }
+
+  function shortTag(tag) {
+    if (tag === 'CIRCULAR_FLOW')  return 'CIRC';
+    if (tag === 'FAN_OUT_FAN_IN') return 'FAN';
+    if (tag === 'RAPID_CHAIN')    return 'CHAIN';
+    return tag;
+  }
+
+  // ── Alert cards ─────────────────────────────────────────────────────────────
+  function addAlert(alert) {
+    // Update stats
+    if (alert.patternType === 'CIRCULAR_FLOW') {
+      circularCount++;
+      document.getElementById('countCircular').textContent = circularCount;
+    } else if (alert.patternType === 'FAN_OUT_FAN_IN') {
+      fanOutCount++;
+      document.getElementById('countFanOut').textContent = fanOutCount;
+    } else if (alert.patternType === 'RAPID_CHAIN') {
+      chainCount++;
+      document.getElementById('countChain').textContent = chainCount;
+    }
+
+    const empty = document.getElementById('alertsEmpty');
+    if (empty) empty.remove();
+
+    const list = document.getElementById('alertsList');
+    const time = new Date(alert.detectedAtMs);
+    const hms  = time.toTimeString().slice(0, 8);
+
+    const accounts = (alert.involvedAccounts || []).join(' → ');
+    const explanation = alert.explanation
+      ? `<div class="alert-explanation">${escHtml(alert.explanation)}</div>`
+      : `<div class="alert-explanation pending">Generating explanation...</div>`;
+
+    const card = document.createElement('div');
+    card.className = `alert-card ${alert.patternType}`;
+    card.dataset.alertId = alert.alertId;
+    card.innerHTML = `
+      <div class="alert-type ${alert.patternType}">${humanPattern(alert.patternType)}</div>
+      <div class="alert-accounts">${escHtml(accounts)}</div>
+      ${explanation}
+      <div class="alert-time">${hms} · ${alert.alertId ? alert.alertId.slice(0, 8) : ''}…</div>
+    `;
+
+    list.prepend(card);
+  }
+
+  function humanPattern(type) {
+    if (type === 'CIRCULAR_FLOW')  return '↻  Circular Flow';
+    if (type === 'FAN_OUT_FAN_IN') return '⌥  Fan-Out / Fan-In';
+    if (type === 'RAPID_CHAIN')    return '⚡  Rapid Chain';
+    return type;
+  }
+
+  function escHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  connect();
+</script>
+</body>
+</html>

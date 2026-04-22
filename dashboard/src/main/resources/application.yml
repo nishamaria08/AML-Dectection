@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: aml-dashboard
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      auto-offset-reset: latest   # show only live events, not historical replay
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+server:
+  port: 8080
+
+aml:
+  kafka:
+    topic:
+      transactions: transactions
+      alerts: aml-alerts
+
+logging:
+  level:
+    com.aml: INFO
+    org.apache.kafka: WARN
+    org.springframework.kafka: WARN

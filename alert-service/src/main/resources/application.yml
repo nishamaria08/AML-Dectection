@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: aml-alert-service
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: aml-alert-service
+      auto-offset-reset: earliest
+      # Raw string deserialisation — we parse JSON manually in AlertConsumer
+      # so we have full control over error handling per message.
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+aml:
+  kafka:
+    topic:
+      alerts: aml-alerts
+
+  llm:
+    # Injected at runtime via docker-compose environment block.
+    # The service degrades gracefully if the key is absent — it logs a
+    # placeholder rather than crashing, so the pipeline still demonstrates
+    # the detection flow without a live API key.
+    api-key: ${ANTHROPIC_API_KEY:}
+    model: claude-haiku-4-5-20251001
+    api-url: https://api.anthropic.com/v1/messages
+
+logging:
+  level:
+    com.aml: INFO
+    org.apache.kafka: WARN
+    org.springframework.kafka: WARN
